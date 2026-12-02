@@ -1,3 +1,4 @@
+// Modified for Azahar Graphite on 2026-11-23.
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
@@ -37,7 +38,8 @@ enum class PortraitScreenLayout(val int: Int) {
     // These must match what is defined in src/common/settings.h
     TOP_FULL_WIDTH(0),
     CUSTOM_PORTRAIT_LAYOUT(1),
-    ORIGINAL(2);
+    ORIGINAL(2),
+    GRAPHITE_Y700(3);
 
     companion object {
         fun from(int: Int): PortraitScreenLayout =

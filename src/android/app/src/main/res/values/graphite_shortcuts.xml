@@ -1,0 +1,7 @@
+<resources>
+    <string name="graphite_pause">Pause</string>
+    <string name="graphite_resume">Resume</string>
+    <string name="graphite_states">States</string>
+    <string name="graphite_turbo">Turbo</string>
+    <string name="graphite_menu">Menu</string>
+</resources>

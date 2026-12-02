@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Modified for Azahar Graphite on 2026-11-23. -->
 <resources>
 
     <string name="app_notification_channel_description">Azahar 3DS 模拟器通知</string>
@@ -833,4 +834,7 @@
     <string name="emulation_occupied_quicksave_slot">快速保存 - %1$tF %1$tR</string>
     <string name="quickload_not_found">没有可用的快速保存。</string>
 
-    </resources>
+        <string name="emulation_y700_graphite">Y700 石墨</string>
+    <string name="emulation_y700_graphite_fixed">切换到其他竖屏布局后可调整按键位置。</string>
+    <string name="select_citra_user_folder_description">请新建并选择单独的文件夹，用来保存石墨版的设置和存档。</string>
+</resources>

@@ -1,3 +1,4 @@
+// Modified for Azahar Graphite on 2026-11-23.
 // Copyright 2016-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
@@ -154,6 +155,8 @@ FramebufferLayout AndroidSecondaryLayout(u32 width, u32 height);
  */
 FramebufferLayout CustomFrameLayout(u32 width, u32 height, bool is_swapped,
                                     bool is_portrait_mode = false);
+
+FramebufferLayout Y700PortraitFrameLayout(u32 width, u32 height, bool swapped);
 
 /**
  * Convenience method to get frame layout by resolution scale

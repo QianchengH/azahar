@@ -1,3 +1,4 @@
+// Modified for Azahar Graphite on 2026-11-23.
 // Copyright 2016-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
@@ -8,6 +9,7 @@
 #include "common/settings.h"
 #include "core/3ds.h"
 #include "core/frontend/framebuffer_layout.h"
+#include "core/frontend/y700_geometry.h"
 
 namespace Layout {
 
@@ -386,6 +388,33 @@ FramebufferLayout CustomFrameLayout(u32 width, u32 height, bool is_swapped, bool
     }
 }
 
+FramebufferLayout Y700PortraitFrameLayout(u32 width, u32 height, bool swapped) {
+    const auto position = Y700::Fit(width, height);
+    const auto aperture = [&position](Y700::Aperture area) {
+        const auto placed = Y700::Place(area, position);
+        return Common::Rectangle<u32>{placed.x, placed.y, placed.x + placed.width,
+                                      placed.y + placed.height};
+    };
+    const auto upper = aperture(Y700::Top);
+    const auto lower = aperture(Y700::Bottom);
+    if (!swapped) {
+        return {width, height, true, true, upper, lower};
+    }
+
+    const auto fit_centered = [](const Common::Rectangle<u32>& area, float aspect_ratio) {
+        auto result = MaxRectangle(area, aspect_ratio);
+        const u32 left_margin = (area.GetWidth() - result.GetWidth()) / 2;
+        const u32 top_margin = (area.GetHeight() - result.GetHeight()) / 2;
+        result.left += left_margin;
+        result.right += left_margin;
+        result.top += top_margin;
+        result.bottom += top_margin;
+        return result;
+    };
+    return {width, height, true, true, fit_centered(lower, TOP_SCREEN_ASPECT_RATIO),
+            fit_centered(upper, BOT_SCREEN_ASPECT_RATIO)};
+}
+
 FramebufferLayout FrameLayoutFromResolutionScale(u32 res_scale, bool is_secondary,
                                                  bool is_portrait) {
     u32 width, height, gap;
@@ -395,6 +424,10 @@ FramebufferLayout FrameLayoutFromResolutionScale(u32 res_scale, bool is_secondar
     if (is_portrait) {
         auto layout_option = Settings::values.portrait_layout_option.GetValue();
         switch (layout_option) {
+        case Settings::PortraitLayoutOption::PortraitY700Graphite:
+            layout = Y700PortraitFrameLayout(800 * res_scale, 1280 * res_scale,
+                                             Settings::values.swap_screen.GetValue());
+            break;
         case Settings::PortraitLayoutOption::PortraitCustomLayout:
             width = std::max(Settings::values.custom_portrait_top_x.GetValue() +
                                  Settings::values.custom_portrait_top_width.GetValue(),

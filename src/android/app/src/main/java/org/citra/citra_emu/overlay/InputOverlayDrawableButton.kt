@@ -1,3 +1,4 @@
+// Modified for Azahar Graphite on 2026-11-24.
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
@@ -41,7 +42,8 @@ class InputOverlayDrawableButton(
     defaultStateBitmap: Bitmap,
     pressedStateBitmap: Bitmap,
     val id: Int,
-    val opacity: Int
+    val opacity: Int,
+    private val alphaHitTest: Boolean = false
 ) {
     var trackId: Int
 
@@ -87,7 +89,7 @@ class InputOverlayDrawableButton(
         val isActionUp =
             motionEvent == MotionEvent.ACTION_UP || motionEvent == MotionEvent.ACTION_POINTER_UP
         if (isActionDown) {
-            if (!bounds.contains(xPosition, yPosition)) {
+            if (!containsTouch(xPosition, yPosition)) {
                 return false
             }
             buttonDown(true, pointerId, overlay)
@@ -103,7 +105,7 @@ class InputOverlayDrawableButton(
 
         val isActionMoving = motionEvent == MotionEvent.ACTION_MOVE
         if (buttonSliding != ButtonSlidingMode.Disabled.int && isActionMoving) {
-            val inside = bounds.contains(xPosition, yPosition)
+            val inside = containsTouch(xPosition, yPosition)
             if (pressedState) {
                 // button is already pressed
                 // check whether we moved out of the button area to update the state
@@ -133,6 +135,15 @@ class InputOverlayDrawableButton(
         return false
     }
 
+    private fun containsTouch(x: Int, y: Int): Boolean {
+        if (!bounds.contains(x, y)) return false
+        if (!alphaHitTest) return true
+        val image = defaultStateBitmap.bitmap
+        val px = (x - bounds.left) * image.width / bounds.width()
+        val py = (y - bounds.top) * image.height / bounds.height()
+        return android.graphics.Color.alpha(image.getPixel(px, py)) >= 32
+    }
+
     private fun buttonDown(firstBtn: Boolean, pointerId: Int, overlay: InputOverlay) {
         pressedState = true
         isMotionFirstButton = firstBtn
@@ -147,6 +158,12 @@ class InputOverlayDrawableButton(
             trackId = -1
         }
         overlay.hapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY_RELEASE)
+    }
+
+    fun cancelInput() {
+        pressedState = false
+        isMotionFirstButton = false
+        trackId = -1
     }
 
     fun onConfigureTouch(event: MotionEvent): Boolean {

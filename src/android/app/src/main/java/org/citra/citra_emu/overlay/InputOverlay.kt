@@ -1,3 +1,4 @@
+// Modified for Azahar Graphite on 2026-11-24.
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
@@ -27,8 +28,12 @@ import kotlin.math.min
 import org.citra.citra_emu.CitraApplication
 import org.citra.citra_emu.NativeLibrary
 import org.citra.citra_emu.R
+import org.citra.citra_emu.display.PortraitScreenLayout
+import org.citra.citra_emu.display.StereoMode
+import org.citra.citra_emu.display.StereoWhichDisplay
 import org.citra.citra_emu.features.hotkeys.Hotkey
 import org.citra.citra_emu.features.settings.model.BooleanSetting
+import org.citra.citra_emu.features.settings.model.IntSetting
 import org.citra.citra_emu.utils.ComboHelper
 import org.citra.citra_emu.utils.EmulationMenuSettings
 import org.citra.citra_emu.utils.TurboHelper
@@ -47,6 +52,10 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
     private val overlayDpads: MutableSet<InputOverlayDrawableDpad> = HashSet()
     private val overlayJoysticks: MutableSet<InputOverlayDrawableJoystick> = HashSet()
     private var isInEditMode = false
+    var onGraphiteControlsChanged: (() -> Unit)? = null
+    private var graphiteOverlay: Y700Overlay? = null
+    var graphiteActive: Boolean = false
+        private set
     private var buttonBeingConfigured: InputOverlayDrawableButton? = null
     private var dpadBeingConfigured: InputOverlayDrawableDpad? = null
     private var joystickBeingConfigured: InputOverlayDrawableJoystick? = null
@@ -78,9 +87,65 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
 
     override fun draw(canvas: Canvas) {
         super.draw(canvas)
+        if (graphiteActive) graphiteOverlay?.drawShell(canvas)
         overlayButtons.forEach { it.draw(canvas) }
         overlayDpads.forEach { it.draw(canvas) }
         overlayJoysticks.forEach { it.draw(canvas) }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (graphiteActive || useGraphite()) refreshControls()
+    }
+
+    fun syncGraphiteOverlay() {
+        if (graphiteActive != useGraphite()) refreshControls()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus) releaseGraphiteInput()
+    }
+
+    private fun useGraphite(): Boolean {
+        val stereoDisplay = StereoWhichDisplay.from(IntSetting.RENDER_3D_WHICH_DISPLAY.int)
+        val primaryStereo = stereoDisplay == StereoWhichDisplay.BOTH ||
+            stereoDisplay == StereoWhichDisplay.PRIMARY_ONLY
+        return width > 0 && height > width && NativeLibrary.isPortraitMode() &&
+            IntSetting.PORTRAIT_SCREEN_LAYOUT.int == PortraitScreenLayout.GRAPHITE_Y700.int &&
+            !BooleanSetting.UPRIGHT_SCREEN.boolean &&
+            (!primaryStereo || IntSetting.STEREOSCOPIC_3D_MODE.int == StereoMode.OFF.int)
+    }
+
+    fun releaseGraphiteInput() {
+        if (!graphiteActive) return
+        val released = NativeLibrary.ButtonState.RELEASED
+        if (touchscreenPointerId >= 0) {
+            touchscreenPointerId = -1
+            NativeLibrary.onTouchEvent(0f, 0f, false)
+        }
+        for (button in overlayButtons) {
+            if (button.trackId < 0) continue
+            button.cancelInput()
+            if (button.id != Y700Geometry.VISUAL_ONLY) {
+                NativeLibrary.onGamePadEvent(NativeLibrary.TOUCHSCREEN_DEVICE, button.id, released)
+            }
+        }
+        for (dpad in overlayDpads) {
+            if (dpad.trackId < 0) continue
+            dpad.cancelInput()
+            for (direction in listOf(dpad.upId, dpad.downId, dpad.leftId, dpad.rightId)) {
+                NativeLibrary.onGamePadEvent(NativeLibrary.TOUCHSCREEN_DEVICE, direction, released)
+            }
+        }
+        for (joystick in overlayJoysticks) {
+            if (joystick.trackId < 0) continue
+            joystick.cancelInput()
+            NativeLibrary.onGamePadMoveEvent(
+                NativeLibrary.TOUCHSCREEN_DEVICE, joystick.joystickId, 0f, 0f
+            )
+        }
+        invalidate()
     }
 
     private fun swapScreen() {
@@ -104,6 +169,10 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
         }
 
         val motionEvent = event.action and MotionEvent.ACTION_MASK
+        if (graphiteActive && motionEvent == MotionEvent.ACTION_CANCEL) {
+            releaseGraphiteInput()
+            return true
+        }
         val isActionDown =
             motionEvent == MotionEvent.ACTION_DOWN || motionEvent == MotionEvent.ACTION_POINTER_DOWN
         val isActionMove = motionEvent == MotionEvent.ACTION_MOVE
@@ -163,7 +232,17 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
 
             val hasActiveOverlay = hasActiveButtons || hasActiveDpad || hasActiveJoystick
 
-            if (preferences.getBoolean("isTouchEnabled", true) && !hasActiveOverlay) {
+            if (graphiteActive && pointerId == touchscreenPointerId) {
+                if (isActionMove) {
+                    NativeLibrary.onTouchMoved(xPosition.toFloat(), yPosition.toFloat())
+                } else if (isActionUp) {
+                    touchscreenPointerId = -1
+                    NativeLibrary.onTouchEvent(0f, 0f, false)
+                    break
+                }
+                continue
+            }
+            if (!graphiteActive && preferences.getBoolean("isTouchEnabled", true) && !hasActiveOverlay) {
                 if (isActionMove) {
                     NativeLibrary.onTouchMoved(xPosition.toFloat(), yPosition.toFloat())
                     continue
@@ -173,10 +252,13 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
                 }
             }
 
+            if (graphiteActive && isActionMove && !hasActiveOverlay) continue
+
             var anyOverlayStateChanged = false
             var shouldUpdateView = false
             if (!hasActiveDpad && !hasActiveJoystick) {
                 for (button in overlayButtons) {
+                    if (graphiteActive && button.trackId >= 0 && button.trackId != pointerId) continue
                     val stateChanged = button.updateStatus(
                         event,
                         pointerIndex,
@@ -200,11 +282,13 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
                         ComboHelper.comboActivate(button.status)
                     }
 
-                    NativeLibrary.onGamePadEvent(
-                        NativeLibrary.TOUCHSCREEN_DEVICE,
-                        button.id,
-                        button.status
-                    )
+                    if (button.id != Y700Geometry.VISUAL_ONLY) {
+                        NativeLibrary.onGamePadEvent(
+                            NativeLibrary.TOUCHSCREEN_DEVICE,
+                            button.id,
+                            button.status
+                        )
+                    }
 
                     shouldUpdateView = true
                 }
@@ -212,6 +296,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
 
             if (!hasActiveButtons && !hasActiveJoystick) {
                 for (dpad in overlayDpads) {
+                    if (graphiteActive && dpad.trackId >= 0 && dpad.trackId != pointerId) continue
                     val stateChanged = dpad.updateStatus(
                         event,
                         pointerIndex,
@@ -251,6 +336,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
 
             if (!hasActiveDpad && !hasActiveButtons) {
                 for (joystick in overlayJoysticks) {
+                    if (graphiteActive && joystick.trackId >= 0 && joystick.trackId != pointerId) continue
                     val stateChanged = joystick.updateStatus(
                         event,
                         pointerIndex,
@@ -302,7 +388,12 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
                 }
 
                 if (!isDpadPressed && !isJoystickPressed) {
-                    NativeLibrary.onTouchEvent(xPosition.toFloat(), yPosition.toFloat(), true)
+                    if (!graphiteActive || touchscreenPointerId < 0) {
+                        val accepted = NativeLibrary.onTouchEvent(
+                            xPosition.toFloat(), yPosition.toFloat(), true
+                        )
+                        if (graphiteActive && accepted) touchscreenPointerId = pointerId
+                    }
                 }
             }
 
@@ -622,6 +713,8 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
     }
 
     fun refreshControls() {
+        releaseGraphiteInput()
+        graphiteActive = useGraphite()
         // Remove all the overlay buttons from the HashSet.
         overlayButtons.clear()
         overlayDpads.clear()
@@ -633,10 +726,22 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
                 ""
             }
 
-        // Add all the enabled overlay items back to the HashSet.
-        if (EmulationMenuSettings.showOverlay) {
+        if (graphiteActive) {
+            val skin = graphiteOverlay ?: Y700Overlay(resources).also { graphiteOverlay = it }
+            skin.position(width, height)
+            if (EmulationMenuSettings.showOverlay) {
+                overlayButtons.addAll(skin.buttons())
+                overlayDpads.add(skin.dpad())
+                overlayJoysticks.addAll(skin.joysticks())
+            }
+        } else if (EmulationMenuSettings.showOverlay) {
             addOverlayControls(orientation)
         }
+        systemGestureExclusionRects = if (graphiteActive) {
+            overlayButtons.filter { it.id == NativeLibrary.ButtonType.TRIGGER_L || it.id == NativeLibrary.ButtonType.TRIGGER_R }
+                .map { it.bounds }
+        } else emptyList()
+        onGraphiteControlsChanged?.invoke()
         invalidate()
     }
 

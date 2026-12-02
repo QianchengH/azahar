@@ -1,3 +1,4 @@
+// Modified for Azahar Graphite on 2026-11-23.
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
@@ -231,6 +232,14 @@ void EmuWindow::UpdateCurrentFramebufferLayout(u32 width, u32 height, bool is_po
     }
     if (is_portrait_mode) {
         switch (portrait_layout_option) {
+        case Settings::PortraitLayoutOption::PortraitY700Graphite:
+            if (stereo_option == Settings::StereoRenderOption::Off &&
+                !Settings::values.upright_screen.GetValue()) {
+                layout = Layout::Y700PortraitFrameLayout(width, height,
+                                                        Settings::values.swap_screen.GetValue());
+                break;
+            }
+            [[fallthrough]];
         case Settings::PortraitLayoutOption::PortraitTopFullWidth:
             layout = Layout::PortraitTopFullFrameLayout(width, height,
                                                         Settings::values.swap_screen.GetValue(),

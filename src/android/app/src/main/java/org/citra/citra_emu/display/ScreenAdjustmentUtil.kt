@@ -1,3 +1,4 @@
+// Modified for Azahar Graphite on 2026-11-23.
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
@@ -19,7 +20,8 @@ import org.citra.citra_emu.utils.EmulationMenuSettings
 class ScreenAdjustmentUtil(
     private val context: Context,
     private val windowManager: WindowManager,
-    private val settings: Settings
+    private val settings: Settings,
+    private val onPortraitLayoutChanged: () -> Unit
 ) {
     fun swapScreen() {
         val isEnabled = !EmulationMenuSettings.swapScreens
@@ -62,6 +64,7 @@ class ScreenAdjustmentUtil(
         settings.saveSetting(IntSetting.PORTRAIT_SCREEN_LAYOUT, SettingsFile.FILE_NAME_CONFIG)
         NativeLibrary.reloadSettings()
         NativeLibrary.updateFramebuffer(NativeLibrary.isPortraitMode())
+        onPortraitLayoutChanged()
     }
 
     fun changeScreenOrientation(layoutOption: Int) {
@@ -102,5 +105,6 @@ class ScreenAdjustmentUtil(
         settings.saveSetting(BooleanSetting.UPRIGHT_SCREEN, SettingsFile.FILE_NAME_CONFIG)
         NativeLibrary.reloadSettings()
         NativeLibrary.updateFramebuffer(NativeLibrary.isPortraitMode())
+        onPortraitLayoutChanged()
     }
 }

@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Modified for Azahar Graphite on 2026-11-23. -->
 <resources>
 
     <string-array name="systemClockNames" translatable="true">
@@ -33,6 +34,7 @@
         <item>@string/emulation_portrait_layout_top_full</item>
         <item>@string/emulation_screen_layout_original</item>
         <item>@string/emulation_screen_layout_custom</item>
+        <item>@string/emulation_y700_graphite</item>
     </string-array>
 
     <string-array name="secondaryLayouts">
@@ -50,6 +52,7 @@
         <item>0</item>
         <item>2</item>
         <item>1</item>
+        <item>3</item>
     </integer-array>
 
     <integer-array name="secondaryLayoutValues">

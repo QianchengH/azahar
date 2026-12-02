@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Modified for Azahar Graphite on 2026-11-23. -->
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
 
     <group android:checkableBehavior="single">
@@ -14,6 +15,10 @@
         <item
             android:id="@+id/menu_portrait_layout_custom"
             android:title="@string/emulation_screen_layout_custom" />
+
+        <item
+            android:id="@+id/menu_portrait_layout_graphite"
+            android:title="@string/emulation_y700_graphite" />
 
     </group>
 

@@ -1,3 +1,4 @@
+// Modified for Azahar Graphite on 2026-11-24.
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
@@ -21,7 +22,7 @@ plugins {
  * next 680 years.
  */
 val autoVersion = (((System.currentTimeMillis() / 1000) - 1451606400) / 10).toInt()
-val abiFilter = listOf("arm64-v8a", "x86_64")
+val abiFilter = listOf("arm64-v8a")
 
 val downloadedJniLibsPath = "${layout.buildDirectory.get().asFile.path}/downloadedJniLibs"
 
@@ -61,9 +62,8 @@ android {
     }
 
     defaultConfig {
-        // The application ID refers to Lime3DS to allow for
-        // the Play Store listing, which was originally set up for Lime3DS, to still be used.
-        applicationId = "org.azahar_emu.azahar"
+        // Keep Graphite separate from both official Azahar packages.
+        applicationId = "org.azahar_emu.graphite"
         minSdk = 29
         targetSdk = 37
         versionCode = autoVersion
@@ -175,12 +175,13 @@ android {
         register("vanilla") {
             isDefault = true
             dimension = "version"
-            versionNameSuffix = "-vanilla"
+            versionName = "2126.2"
+            versionNameSuffix = "-graphite.7"
         }
         register("googlePlay") {
             dimension = "version"
             versionNameSuffix = "-googleplay"
-            applicationId = "io.github.lime3ds.android"
+            applicationId = "org.azahar_emu.graphite.play"
         }
     }
 
@@ -251,16 +252,18 @@ ktlint {
 }
 
 fun getGitVersion(): String {
-    var versionName = "0.0"
+    val archiveVersion = project.rootDir.resolve("../../GIT-TAG")
+    var versionName = archiveVersion.takeIf { it.isFile }?.readText()?.trim() ?: "0.0"
 
     try {
-        versionName = ProcessBuilder("git", "describe", "--always", "--long")
+        val gitVersion = if (archiveVersion.isFile) "" else ProcessBuilder("git", "describe", "--tags", "--always", "--long")
             .directory(project.rootDir)
             .redirectOutput(ProcessBuilder.Redirect.PIPE)
             .redirectError(ProcessBuilder.Redirect.PIPE)
             .start().inputStream.bufferedReader().use { it.readText() }
             .trim()
             .replace(Regex("(-0)?-[^-]+$"), "")
+        if (gitVersion.isNotBlank()) versionName = gitVersion
     } catch (e: Exception) {
         logger.error("Cannot find git, defaulting to dummy version number")
     }
@@ -274,7 +277,9 @@ fun getGitVersion(): String {
 }
 
 fun getGitHash(): String =
-    runGitCommand(ProcessBuilder("git", "rev-parse", "--short", "HEAD")) ?: "dummy-hash"
+    project.rootDir.resolve("../../GIT-COMMIT").takeIf { it.isFile }?.readText()?.trim()?.take(7)
+        ?: runGitCommand(ProcessBuilder("git", "rev-parse", "--short", "HEAD"))
+        ?: "dummy-hash"
 
 fun getBranch(): String =
     runGitCommand(ProcessBuilder("git", "rev-parse", "--abbrev-ref", "HEAD")) ?: "dummy-branch"

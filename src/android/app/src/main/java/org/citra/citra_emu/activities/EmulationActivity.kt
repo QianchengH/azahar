@@ -1,3 +1,4 @@
+// Modified for Azahar Graphite on 2026-11-23.
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
@@ -43,6 +44,7 @@ import org.citra.citra_emu.features.settings.model.IntSetting
 import org.citra.citra_emu.features.settings.model.SettingsViewModel
 import org.citra.citra_emu.features.settings.model.view.InputBindingSetting
 import org.citra.citra_emu.fragments.EmulationFragment
+import org.citra.citra_emu.overlay.InputOverlay
 import org.citra.citra_emu.fragments.MessageDialogFragment
 import org.citra.citra_emu.model.Game
 import org.citra.citra_emu.ui.main.MainActivity
@@ -121,7 +123,9 @@ class EmulationActivity : AppCompatActivity() {
 
         settingsViewModel.settings.loadSettings()
 
-        screenAdjustmentUtil = ScreenAdjustmentUtil(this, windowManager, settingsViewModel.settings)
+        screenAdjustmentUtil = ScreenAdjustmentUtil(this, windowManager, settingsViewModel.settings) {
+            findViewById<InputOverlay>(R.id.surface_input_overlay)?.syncGraphiteOverlay()
+        }
 
         // Block orientation until emulation is ready to prevent unneccesary
         // surface recreation until the renderer is ready.

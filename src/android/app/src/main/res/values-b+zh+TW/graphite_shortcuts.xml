@@ -1,0 +1,7 @@
+<resources>
+    <string name="graphite_pause">暫停</string>
+    <string name="graphite_resume">繼續</string>
+    <string name="graphite_states">存檔</string>
+    <string name="graphite_turbo">加速</string>
+    <string name="graphite_menu">選單</string>
+</resources>

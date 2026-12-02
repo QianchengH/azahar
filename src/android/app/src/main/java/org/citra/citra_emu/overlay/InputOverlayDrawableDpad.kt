@@ -1,3 +1,4 @@
+// Modified for Azahar Graphite on 2026-11-23.
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
@@ -37,7 +38,8 @@ class InputOverlayDrawableDpad(
     val downId: Int,
     val leftId: Int,
     val rightId: Int,
-    val opacity: Int
+    val opacity: Int,
+    directionalBitmaps: Map<Int, Bitmap> = emptyMap()
 ) {
     var trackId: Int
     private var previousTouchX = 0
@@ -49,6 +51,9 @@ class InputOverlayDrawableDpad(
     private val defaultStateBitmap: BitmapDrawable
     private val pressedOneDirectionStateBitmap: BitmapDrawable
     private val pressedTwoDirectionsStateBitmap: BitmapDrawable
+    private val directionalDrawables = directionalBitmaps.mapValues { (_, bitmap) ->
+        BitmapDrawable(res, bitmap).apply { alpha = opacity }
+    }
     private var upButtonState = false
     private var downButtonState = false
     private var leftButtonState = false
@@ -94,11 +99,7 @@ class InputOverlayDrawableDpad(
             if (trackId != pointerId) {
                 return false
             }
-            trackId = -1
-            upButtonState = false
-            downButtonState = false
-            leftButtonState = false
-            rightButtonState = false
+            cancelInput()
             overlay.hapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY_RELEASE)
             return true
         }
@@ -147,9 +148,27 @@ class InputOverlayDrawableDpad(
         return false
     }
 
+    fun cancelInput() {
+        trackId = -1
+        upButtonState = false
+        downButtonState = false
+        leftButtonState = false
+        rightButtonState = false
+    }
+
     fun draw(canvas: Canvas) {
-        val px = controlPositionX + width / 2
-        val py = controlPositionY + height / 2
+        val directionMask = (if (upButtonState) 1 else 0) or
+            (if (rightButtonState) 2 else 0) or
+            (if (downButtonState) 4 else 0) or
+            (if (leftButtonState) 8 else 0)
+        directionalDrawables[directionMask]?.let {
+            it.bounds = bounds
+            it.draw(canvas)
+            return
+        }
+
+        val px = bounds.centerX()
+        val py = bounds.centerY()
 
         // Pressed up
         if (upButtonState && !leftButtonState && !rightButtonState) {

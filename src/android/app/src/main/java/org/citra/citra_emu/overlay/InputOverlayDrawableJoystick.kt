@@ -1,3 +1,4 @@
+// Modified for Azahar Graphite on 2026-11-23.
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
@@ -39,7 +40,9 @@ class InputOverlayDrawableJoystick(
     rectOuter: Rect,
     rectInner: Rect,
     val joystickId: Int,
-    val opacity: Int
+    val opacity: Int,
+    private val travelRatio: Float = 1f,
+    private val fixedCenter: Boolean = false
 ) {
     var trackId = -1
     var xAxis = 0f
@@ -118,7 +121,7 @@ class InputOverlayDrawableJoystick(
             pressedState = true
             outerBitmap.alpha = 0
             boundsBoxBitmap.alpha = opacity
-            if (EmulationMenuSettings.joystickRelCenter) {
+            if (!fixedCenter && EmulationMenuSettings.joystickRelCenter) {
                 virtBounds.offset(
                     xPosition - virtBounds.centerX(),
                     yPosition - virtBounds.centerY()
@@ -132,17 +135,7 @@ class InputOverlayDrawableJoystick(
             if (trackId != pointerId) {
                 return false
             }
-            pressedState = false
-            xAxis = 0.0f
-            yAxis = 0.0f
-            angle = 0.0f
-            radius = 0.0f
-            outerBitmap.alpha = opacity
-            boundsBoxBitmap.alpha = 0
-            virtBounds = Rect(origBounds.left, origBounds.top, origBounds.right, origBounds.bottom)
-            bounds = Rect(origBounds.left, origBounds.top, origBounds.right, origBounds.bottom)
-            setInnerBounds()
-            trackId = -1
+            cancelInput()
             overlay.hapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY_RELEASE)
             return true
         }
@@ -187,7 +180,11 @@ class InputOverlayDrawableJoystick(
                 overlay.hapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             }
 
-            return oldXAxis != this.xAxis && oldYAxis != this.yAxis
+            return if (fixedCenter) {
+                isActionDown || oldXAxis != this.xAxis || oldYAxis != this.yAxis
+            } else {
+                oldXAxis != this.xAxis && oldYAxis != this.yAxis
+            }
         }
         return false
     }
@@ -242,9 +239,23 @@ class InputOverlayDrawableJoystick(
         return true
     }
 
+    fun cancelInput() {
+        pressedState = false
+        xAxis = 0.0f
+        yAxis = 0.0f
+        angle = 0.0f
+        radius = 0.0f
+        outerBitmap.alpha = opacity
+        boundsBoxBitmap.alpha = 0
+        virtBounds = Rect(origBounds.left, origBounds.top, origBounds.right, origBounds.bottom)
+        bounds = Rect(origBounds.left, origBounds.top, origBounds.right, origBounds.bottom)
+        setInnerBounds()
+        trackId = -1
+    }
+
     private fun setInnerBounds() {
-        var x = virtBounds.centerX() + (xAxis * (virtBounds.width() / 2)).toInt()
-        var y = virtBounds.centerY() + (yAxis * (virtBounds.height() / 2)).toInt()
+        var x = virtBounds.centerX() + (xAxis * (virtBounds.width() / 2) * travelRatio).toInt()
+        var y = virtBounds.centerY() + (yAxis * (virtBounds.height() / 2) * travelRatio).toInt()
         if (x > virtBounds.centerX() + virtBounds.width() / 2) {
             x =
                 virtBounds.centerX() + virtBounds.width() / 2

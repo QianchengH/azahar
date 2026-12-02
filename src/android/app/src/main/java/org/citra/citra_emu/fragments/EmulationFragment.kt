@@ -1,3 +1,4 @@
+// Modified for Azahar Graphite on 2026-11-24.
 // Copyright 2023-2026 Citra Emulator Project / Azahar Emulator Project
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
@@ -83,6 +84,7 @@ import org.citra.citra_emu.utils.EmulationMenuSettings
 import org.citra.citra_emu.utils.GameHelper
 import org.citra.citra_emu.utils.GameIconUtils
 import org.citra.citra_emu.utils.Log
+import org.citra.citra_emu.utils.TurboHelper
 import org.citra.citra_emu.utils.ViewUtils
 import org.citra.citra_emu.viewmodel.EmulationViewModel
 
@@ -198,7 +200,9 @@ class EmulationFragment :
         retainInstance = true
         emulationState = EmulationState(game.path)
         screenAdjustmentUtil =
-            ScreenAdjustmentUtil(requireContext(), requireActivity().windowManager, settings)
+            ScreenAdjustmentUtil(requireContext(), requireActivity().windowManager, settings) {
+                _binding?.surfaceInputOverlay?.syncGraphiteOverlay()
+            }
         EmulationLifecycleUtil.addPauseResumeHook(onPause)
         EmulationLifecycleUtil.addShutdownHook(onShutdown)
     }
@@ -232,6 +236,18 @@ class EmulationFragment :
         binding.doneControlConfig.setOnClickListener {
             binding.doneControlConfig.visibility = View.GONE
             binding.surfaceInputOverlay.setIsInEditMode(false)
+        }
+
+        val shortcuts = binding.graphiteShortcuts
+        shortcuts.pause.setOnClickListener { togglePause() }
+        shortcuts.states.setOnClickListener { showSavestateMenu(it) }
+        shortcuts.turbo.setOnClickListener { TurboHelper.toggleTurbo(true) }
+        shortcuts.menu.setOnClickListener { binding.drawerLayout.open() }
+        binding.surfaceInputOverlay.onGraphiteControlsChanged = { updateGraphiteShortcuts() }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                TurboHelper.enabled.collectLatest { shortcuts.turbo.isSelected = it }
+            }
         }
 
         // Show/hide the "Stats" overlay
@@ -307,23 +323,7 @@ class EmulationFragment :
         binding.inGameMenu.setNavigationItemSelectedListener {
             when (it.itemId) {
                 R.id.menu_emulation_pause -> {
-                    if (emulationState.isPaused) {
-                        emulationState.unpause()
-                        it.title = resources.getString(R.string.pause_emulation)
-                        it.icon = ResourcesCompat.getDrawable(
-                            resources,
-                            R.drawable.ic_pause,
-                            requireContext().theme
-                        )
-                    } else {
-                        emulationState.pause()
-                        it.title = resources.getString(R.string.resume_emulation)
-                        it.icon = ResourcesCompat.getDrawable(
-                            resources,
-                            R.drawable.ic_play,
-                            requireContext().theme
-                        )
-                    }
+                    togglePause()
                     true
                 }
 
@@ -500,11 +500,14 @@ class EmulationFragment :
             launch {
                 repeatOnLifecycle(Lifecycle.State.CREATED) {
                     emulationViewModel.emulationStarted.collectLatest { started ->
+                        updateGraphiteShortcuts()
                         if (started) {
                             ViewUtils.hideView(binding.loadingIndicator)
                             ViewUtils.showView(binding.surfaceInputOverlay)
                             binding.inGameMenu.menu.findItem(R.id.menu_emulation_savestates)
                                 .setVisible(NativeLibrary.getSavestateInfo() != null)
+                            shortcuts.states.isEnabled =
+                                binding.inGameMenu.menu.findItem(R.id.menu_emulation_savestates).isVisible
                             binding.drawerLayout.setDrawerLockMode(
                                 EmulationMenuSettings.drawerLockMode
                             )
@@ -519,16 +522,34 @@ class EmulationFragment :
 
     fun isDrawerOpen(): Boolean = binding.drawerLayout.isOpen
 
+    private fun updateGraphiteShortcuts() {
+        val overlay = binding.surfaceInputOverlay
+        binding.graphiteShortcuts.visibility =
+            if (emulationViewModel.emulationStarted.value && overlay.graphiteActive &&
+                EmulationMenuSettings.showOverlay) View.VISIBLE else View.GONE
+    }
+
+    private fun updatePauseButtons() {
+        val paused = emulationState.isPaused
+        binding.graphiteShortcuts.setPaused(paused)
+        binding.inGameMenu.menu.findItem(R.id.menu_emulation_pause)?.apply {
+            setTitle(if (paused) R.string.resume_emulation else R.string.pause_emulation)
+            setIcon(if (paused) R.drawable.ic_play else R.drawable.ic_pause)
+        }
+    }
+
     private fun togglePause() {
         if (emulationState.isPaused) {
             emulationState.unpause()
         } else {
             emulationState.pause()
         }
+        updatePauseButtons()
     }
 
     override fun onResume() {
         super.onResume()
+        _binding?.surfaceInputOverlay?.syncGraphiteOverlay()
         Choreographer.getInstance().postFrameCallback(this)
         if (NativeLibrary.isRunning()) {
             emulationState.unpause()
@@ -537,14 +558,7 @@ class EmulationFragment :
             val position = IntSetting.PERFORMANCE_OVERLAY_POSITION.int
             updateStatsPosition(position)
 
-            binding.inGameMenu.menu.findItem(R.id.menu_emulation_pause)?.let { menuItem ->
-                menuItem.title = resources.getString(R.string.pause_emulation)
-                menuItem.icon = ResourcesCompat.getDrawable(
-                    resources,
-                    R.drawable.ic_pause,
-                    requireContext().theme
-                )
-            }
+            updatePauseButtons()
             return
         }
 
@@ -556,6 +570,7 @@ class EmulationFragment :
     }
 
     override fun onPause() {
+        _binding?.surfaceInputOverlay?.releaseGraphiteInput()
         if (NativeLibrary.isRunning()) {
             emulationState.pause()
         }
@@ -603,23 +618,20 @@ class EmulationFragment :
         }
     }
 
-    private fun showSavestateMenu() {
-        val popupMenu = PopupMenu(
-            requireContext(),
-            binding.inGameMenu.findViewById(R.id.menu_emulation_savestates)
-        )
+    private fun showSavestateMenu(anchor: View = binding.inGameMenu.findViewById(R.id.menu_emulation_savestates)) {
+        val popupMenu = PopupMenu(requireContext(), anchor)
 
         popupMenu.menuInflater.inflate(R.menu.menu_savestates, popupMenu.menu)
 
         popupMenu.setOnMenuItemClickListener {
             when (it.itemId) {
                 R.id.menu_emulation_save_state -> {
-                    showStateSubmenu(true)
+                    showStateSubmenu(true, anchor)
                     true
                 }
 
                 R.id.menu_emulation_load_state -> {
-                    showStateSubmenu(false)
+                    showStateSubmenu(false, anchor)
                     true
                 }
 
@@ -630,13 +642,9 @@ class EmulationFragment :
         popupMenu.show()
     }
 
-    private fun showStateSubmenu(isSaving: Boolean) {
+    private fun showStateSubmenu(isSaving: Boolean, anchor: View) {
         val savestates = NativeLibrary.getSavestateInfo()
-
-        val popupMenu = PopupMenu(
-            requireContext(),
-            binding.inGameMenu.findViewById(R.id.menu_emulation_savestates)
-        )
+        val popupMenu = PopupMenu(requireContext(), anchor)
 
         popupMenu.menu.apply {
             for (i in 0 until NativeLibrary.SAVESTATE_SLOT_COUNT) {
@@ -1049,6 +1057,9 @@ class EmulationFragment :
             PortraitScreenLayout.CUSTOM_PORTRAIT_LAYOUT.int ->
                 R.id.menu_portrait_layout_custom
 
+            PortraitScreenLayout.GRAPHITE_Y700.int ->
+                R.id.menu_portrait_layout_graphite
+
             else ->
                 R.id.menu_portrait_layout_top_full
         }
@@ -1067,6 +1078,13 @@ class EmulationFragment :
                 R.id.menu_portrait_layout_original -> {
                     screenAdjustmentUtil.changePortraitOrientation(
                         PortraitScreenLayout.ORIGINAL.int
+                    )
+                    true
+                }
+
+                R.id.menu_portrait_layout_graphite -> {
+                    screenAdjustmentUtil.changePortraitOrientation(
+                        PortraitScreenLayout.GRAPHITE_Y700.int
                     )
                     true
                 }
@@ -1245,6 +1263,11 @@ class EmulationFragment :
     }
 
     private fun editControlsPlacement() {
+        if (binding.surfaceInputOverlay.graphiteActive) {
+            Toast.makeText(requireContext(), R.string.emulation_y700_graphite_fixed, Toast.LENGTH_SHORT)
+                .show()
+            return
+        }
         if (binding.surfaceInputOverlay.isInEditMode) {
             binding.doneControlConfig.visibility = View.GONE
             binding.surfaceInputOverlay.setIsInEditMode(false)
@@ -1667,6 +1690,7 @@ class EmulationFragment :
             ViewCompat.setOnApplyWindowInsetsListener(binding.surfaceEmulation, applyCutoutInsets)
         }
         ViewCompat.setOnApplyWindowInsetsListener(binding.surfaceInputOverlay, applyCutoutInsets)
+        ViewCompat.setOnApplyWindowInsetsListener(binding.graphiteShortcuts, applyCutoutInsets)
         ViewCompat.setOnApplyWindowInsetsListener(
             binding.performanceOverlayShowText,
             applyCutoutInsets

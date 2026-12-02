@@ -1,3 +1,12 @@
+<!-- Modified for Azahar Graphite on 2026-12-02. -->
+# Azahar Graphite
+
+Unofficial Android fork for the Lenovo Legion Y700 TB320FC, based on Azahar 2126.2. Enable **Y700 Graphite** under **Portrait Screen Layout** during a game.
+
+[Graphite features, build instructions and credits](tools/y700/README.md)
+
+## Upstream Azahar
+
 ![Azahar Emulator](https://azahar-emu.org/resources/images/logo/azahar-name-and-logo.svg)
 
 ![Current Release](https://img.shields.io/github/v/release/azahar-emu/azahar?label=Current%20Release)
